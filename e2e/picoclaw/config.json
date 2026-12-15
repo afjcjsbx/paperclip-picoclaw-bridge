@@ -1,0 +1,82 @@
+{
+  "version": 3,
+  "agents": {
+    "defaults": {
+      "workspace": "/root/.picoclaw/workspace",
+      "restrict_to_workspace": true,
+      "model_name": "mock-model",
+      "max_tokens": 4096,
+      "context_window": 131072,
+      "temperature": 0,
+      "max_tool_iterations": 8,
+      "max_llm_retries": 1,
+      "memory": {
+        "memory_enabled": false
+      }
+    }
+  },
+  "model_list": [
+    {
+      "model_name": "mock-model",
+      "provider": "openai",
+      "model": "mock-model",
+      "api_keys": ["mock-key"],
+      "api_base": "http://mock-llm:8081/v1",
+      "request_timeout": 60
+    }
+  ],
+  "channel_list": {
+    "a2a": {
+      "enabled": true,
+      "type": "a2a",
+      "settings": {
+        "host": "0.0.0.0",
+        "port": 9900,
+        "task_timeout_seconds": 120,
+        "max_concurrent": 1,
+        "max_tasks": 32
+      }
+    }
+  },
+  "gateway": {
+    "host": "0.0.0.0",
+    "port": 18790,
+    "log_level": "info"
+  },
+  "tools": {
+    "exec": {
+      "allow_remote": true,
+      "unknown_command_policy": "allow",
+      "risk_threshold": "medium",
+      "command_rules": [
+        {
+          "pattern": "^curl\\b.*",
+          "action": "allow"
+        }
+      ],
+      "timeout_seconds": 30
+    },
+    "mcp": {
+      "enabled": true,
+      "servers": {
+        "paperclip": {
+          "enabled": true,
+          "type": "http",
+          "url": "http://bridge:8080/mcp/paperclip",
+          "headers": {
+            "Authorization": "Bearer e2e-mcp-token"
+          }
+        }
+      }
+    },
+    "web": {
+      "enabled": false
+    }
+  },
+  "plugins": {
+    "enabled": false
+  },
+  "evolution": {
+    "enabled": false
+  }
+}

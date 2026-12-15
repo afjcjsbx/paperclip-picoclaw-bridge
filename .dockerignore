@@ -1,0 +1,8 @@
+.git
+.gitignore
+.idea
+.vscode
+*.md
+e2e/.tmp
+e2e/docker-compose.yml
+e2e/run.sh

@@ -1,0 +1,92 @@
+name: paperclip-picoclaw-bridge-e2e
+
+services:
+  paperclip:
+    image: ${PAPERCLIP_IMAGE:-ghcr.io/paperclipai/paperclip:latest}
+    environment:
+      HOST: 0.0.0.0
+      # Listen on the same port that is published, so Paperclip's loopback URL
+      # rewrite keeps PAPERCLIP_PUBLIC_URL equal to the browser-visible origin.
+      PORT: ${PAPERCLIP_PORT:-13100}
+      PAPERCLIP_HOME: /paperclip
+      PAPERCLIP_DEPLOYMENT_MODE: authenticated
+      PAPERCLIP_DEPLOYMENT_EXPOSURE: private
+      PAPERCLIP_PUBLIC_URL: ${PAPERCLIP_PUBLIC_URL:-http://localhost:13100}
+      PAPERCLIP_ALLOWED_HOSTNAMES: paperclip,localhost,127.0.0.1
+      PAPERCLIP_HTTP_ADAPTER_PRIVATE_ENDPOINT_ALLOWLIST: http://bridge:8080
+      PAPERCLIP_TELEMETRY_DISABLED: "1"
+      PAPERCLIP_OPEN_ON_LISTEN: "false"
+      BETTER_AUTH_SECRET: e2e-better-auth-secret-0123456789abcdef0123456789abcdef
+      PAPERCLIP_TOOL_ACTION_SIGNING_SECRET: e2e-tool-action-signing-secret-0123456789abcdef01234567
+    ports:
+      - "${PAPERCLIP_PORT:-13100}:${PAPERCLIP_PORT:-13100}"
+    volumes:
+      - paperclip-data:/paperclip
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:$${PORT}/api/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+      start_period: 10s
+
+  bridge:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: bridge
+    environment:
+      BRIDGE_ADDR: ":8080"
+      BRIDGE_AUTH_TOKEN: e2e-bridge-token
+      BRIDGE_MCP_TOKEN: e2e-mcp-token
+      BRIDGE_LOG_LEVEL: debug
+      BRIDGE_SESSION_STRATEGY: issue
+      BRIDGE_MAX_WAIT: 2m
+      PICOCLAW_A2A_URL: http://picoclaw:9900
+      PICOCLAW_A2A_TOKEN: e2e-a2a-token
+      PAPERCLIP_API_URL: http://paperclip:${PAPERCLIP_PORT:-13100}
+    ports:
+      - "${BRIDGE_PORT:-18080}:8080"
+    depends_on:
+      - picoclaw
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 5s
+
+  picoclaw:
+    build:
+      context: ${PICOCLAW_CONTEXT:-../../picoclaw}
+      dockerfile: docker/Dockerfile
+    volumes:
+      - ./picoclaw/config.json:/root/.picoclaw/config.json:ro
+      - ./picoclaw/security.yml:/root/.picoclaw/.security.yml:ro
+      - picoclaw-workspace:/root/.picoclaw/workspace
+    depends_on:
+      - mock-llm
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18790/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 5s
+
+  mock-llm:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: mockllm
+    environment:
+      MOCK_LLM_ADDR: ":8081"
+    ports:
+      - "${MOCK_LLM_PORT:-18081}:8081"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  paperclip-data:
+  picoclaw-workspace:

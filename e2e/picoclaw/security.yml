@@ -1,0 +1,5 @@
+channel_list:
+  a2a:
+    settings:
+      tokens:
+        - e2e-a2a-token

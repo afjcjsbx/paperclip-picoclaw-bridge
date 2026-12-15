@@ -1,0 +1,102 @@
+name: paperclip-picoclaw-bridge
+
+services:
+  paperclip:
+    image: ${PAPERCLIP_IMAGE:-ghcr.io/paperclipai/paperclip:latest}
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      # Keep the container listener on the same port that is published so
+      # Paperclip's loopback URL rewrite preserves PAPERCLIP_PUBLIC_URL.
+      PORT: ${PAPERCLIP_PORT:-3100}
+      PAPERCLIP_HOME: /paperclip
+      PAPERCLIP_DEPLOYMENT_MODE: ${PAPERCLIP_DEPLOYMENT_MODE:-authenticated}
+      PAPERCLIP_DEPLOYMENT_EXPOSURE: private
+      PAPERCLIP_PUBLIC_URL: ${PAPERCLIP_PUBLIC_URL:-http://localhost:3100}
+      PAPERCLIP_ALLOWED_HOSTNAMES: paperclip,localhost,127.0.0.1
+      # Paperclip's http adapter blocks private network endpoints by default.
+      # Allow the bridge IP literal explicitly; link-local metadata targets stay blocked.
+      # The IP literal also keeps Paperclip's hostname-path 30s response timeout
+      # out of the way so long PicoClaw runs use adapterConfig.timeoutMs instead.
+      PAPERCLIP_HTTP_ADAPTER_PRIVATE_ENDPOINT_ALLOWLIST: http://172.31.0.11:8080
+      PAPERCLIP_TELEMETRY_DISABLED: "1"
+      PAPERCLIP_OPEN_ON_LISTEN: "false"
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
+      PAPERCLIP_TOOL_ACTION_SIGNING_SECRET: ${PAPERCLIP_TOOL_ACTION_SIGNING_SECRET:-}
+    ports:
+      - "${PAPERCLIP_PORT:-3100}:${PAPERCLIP_PORT:-3100}"
+    volumes:
+      - paperclip-data:/paperclip
+      - ./paperclip-adapter:/opt/paperclip-adapter:ro
+    networks:
+      backend:
+        ipv4_address: 172.31.0.10
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:$${PORT}/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 15s
+
+  bridge:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: bridge
+    restart: unless-stopped
+    environment:
+      BRIDGE_ADDR: ":8080"
+      BRIDGE_AUTH_TOKEN: ${BRIDGE_AUTH_TOKEN:?set BRIDGE_AUTH_TOKEN in .env}
+      BRIDGE_MCP_TOKEN: ${BRIDGE_MCP_TOKEN:-}
+      BRIDGE_LOG_LEVEL: ${BRIDGE_LOG_LEVEL:-info}
+      BRIDGE_SESSION_STRATEGY: ${BRIDGE_SESSION_STRATEGY:-issue}
+      BRIDGE_SESSION_KEY: ${BRIDGE_SESSION_KEY:-paperclip}
+      BRIDGE_MAX_WAIT: ${BRIDGE_MAX_WAIT:-15m}
+      PICOCLAW_A2A_URL: http://picoclaw:9900
+      PICOCLAW_A2A_TOKEN: ${PICOCLAW_A2A_TOKEN:?set PICOCLAW_A2A_TOKEN in .env}
+      PAPERCLIP_API_URL: http://paperclip:${PAPERCLIP_PORT:-3100}
+      # Optional default agent API key. Per-agent overrides can be sent with the
+      # X-Paperclip-Api-Key header in Paperclip's http adapterConfig.headers.
+      PAPERCLIP_API_KEY: ${PAPERCLIP_API_KEY:-}
+    ports:
+      - "${BRIDGE_PORT:-8080}:8080"
+    depends_on:
+      picoclaw:
+        condition: service_healthy
+    networks:
+      backend:
+        ipv4_address: 172.31.0.11
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+  picoclaw:
+    build:
+      context: ${PICOCLAW_CONTEXT:-../picoclaw}
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${PICOCLAW_CONFIG_DIR:-./examples/picoclaw}/config.json:/root/.picoclaw/config.json:ro
+      - ${PICOCLAW_CONFIG_DIR:-./examples/picoclaw}/.security.yml:/root/.picoclaw/.security.yml:ro
+      - picoclaw-workspace:/root/.picoclaw/workspace
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18790/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+volumes:
+  paperclip-data:
+  picoclaw-workspace:
+
+networks:
+  backend:
+    ipam:
+      config:
+        - subnet: 172.31.0.0/24

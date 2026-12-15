@@ -1,0 +1,85 @@
+name: paperclip-picoclaw-remote
+
+# Paperclip + bridge on this machine, controlling a PicoClaw instance that
+# already runs elsewhere (for example a Raspberry Pi) with its A2A channel enabled.
+services:
+  paperclip:
+    image: ${PAPERCLIP_IMAGE:-ghcr.io/paperclipai/paperclip:latest}
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: ${PAPERCLIP_PORT:-3100}
+      PAPERCLIP_HOME: /paperclip
+      PAPERCLIP_DEPLOYMENT_MODE: ${PAPERCLIP_DEPLOYMENT_MODE:-authenticated}
+      PAPERCLIP_DEPLOYMENT_EXPOSURE: private
+      PAPERCLIP_PUBLIC_URL: ${PAPERCLIP_PUBLIC_URL:-http://localhost:3100}
+      PAPERCLIP_ALLOWED_HOSTNAMES: ${PAPERCLIP_ALLOWED_HOSTNAMES:-paperclip,localhost,127.0.0.1}
+      # IP-literal bridge URL: Paperclip's SSRF-guarded hostname path enforces a
+      # 30s response-header timeout; the IP-literal path uses the adapter's own
+      # timeoutMs instead, which is required for real PicoClaw runs.
+      PAPERCLIP_HTTP_ADAPTER_PRIVATE_ENDPOINT_ALLOWLIST: http://172.30.0.11:8080
+      PAPERCLIP_TELEMETRY_DISABLED: "1"
+      PAPERCLIP_OPEN_ON_LISTEN: "false"
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
+      PAPERCLIP_TOOL_ACTION_SIGNING_SECRET: ${PAPERCLIP_TOOL_ACTION_SIGNING_SECRET:-}
+    ports:
+      - "${PAPERCLIP_PORT:-3100}:${PAPERCLIP_PORT:-3100}"
+    volumes:
+      - paperclip-data:/paperclip
+      - ./paperclip-adapter:/opt/paperclip-adapter:ro
+    networks:
+      backend:
+        ipv4_address: 172.30.0.10
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:$${PORT}/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 15s
+
+  bridge:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: bridge
+    restart: unless-stopped
+    environment:
+      BRIDGE_ADDR: ":8080"
+      BRIDGE_AUTH_TOKEN: ${BRIDGE_AUTH_TOKEN:?set BRIDGE_AUTH_TOKEN in .env}
+      # Static bearer token PicoClaw uses for the bridge MCP proxy. Falls back
+      # to BRIDGE_AUTH_TOKEN when empty.
+      BRIDGE_MCP_TOKEN: ${BRIDGE_MCP_TOKEN:-}
+      BRIDGE_LOG_LEVEL: ${BRIDGE_LOG_LEVEL:-info}
+      BRIDGE_SESSION_STRATEGY: ${BRIDGE_SESSION_STRATEGY:-issue}
+      BRIDGE_SESSION_KEY: ${BRIDGE_SESSION_KEY:-paperclip}
+      BRIDGE_MAX_WAIT: ${BRIDGE_MAX_WAIT:-15m}
+      PICOCLAW_A2A_URL: ${PICOCLAW_A2A_URL:?set PICOCLAW_A2A_URL in .env}
+      PICOCLAW_A2A_TOKEN: ${PICOCLAW_A2A_TOKEN:?set PICOCLAW_A2A_TOKEN in .env}
+      # URL that PicoClaw uses to call back into Paperclip (reachable from the remote host).
+      PAPERCLIP_API_URL: ${PAPERCLIP_API_URL:?set PAPERCLIP_API_URL in .env}
+      PAPERCLIP_API_KEY: ${PAPERCLIP_API_KEY:-}
+    ports:
+      # Bind 0.0.0.0 (or the Mac LAN/Tailscale IP) when a remote PicoClaw must
+      # reach /mcp/paperclip at http://<mac-ip>:${BRIDGE_PORT:-8080}/mcp/paperclip.
+      - "${BRIDGE_BIND_ADDR:-127.0.0.1}:${BRIDGE_PORT:-8080}:8080"
+    depends_on:
+      paperclip:
+        condition: service_healthy
+    networks:
+      backend:
+        ipv4_address: 172.30.0.11
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+volumes:
+  paperclip-data:
+
+networks:
+  backend:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
