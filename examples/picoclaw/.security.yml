@@ -1,0 +1,5 @@
+channel_list:
+  a2a:
+    settings:
+      tokens:
+        - change-me-picoclaw-a2a-token

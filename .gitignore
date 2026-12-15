@@ -26,6 +26,9 @@ profile.cov
 go.work
 go.work.sum
 
+# Local build output
+bin/
+
 # env file
 .env
 

@@ -1,0 +1,10 @@
+{
+  "name": "paperclip-picoclaw-adapter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Paperclip external adapter that forwards heartbeats to paperclip-picoclaw-bridge without the built-in HTTP adapter timeout/SSRF limitations.",
+  "exports": {
+    ".": "./index.js"
+  }
+}

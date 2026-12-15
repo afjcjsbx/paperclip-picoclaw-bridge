@@ -1,0 +1,78 @@
+{
+  "version": 3,
+  "agents": {
+    "defaults": {
+      "workspace": "/root/.picoclaw/workspace",
+      "restrict_to_workspace": true,
+      "model_name": "gpt-4o-mini",
+      "max_tokens": 4096,
+      "context_window": 131072,
+      "temperature": 0,
+      "max_tool_iterations": 20,
+      "max_llm_retries": 2
+    }
+  },
+  "model_list": [
+    {
+      "model_name": "gpt-4o-mini",
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "api_keys": ["YOUR_OPENAI_API_KEY"],
+      "request_timeout": 120
+    }
+  ],
+  "channel_list": {
+    "a2a": {
+      "enabled": true,
+      "type": "a2a",
+      "settings": {
+        "host": "0.0.0.0",
+        "port": 9900,
+        "task_timeout_seconds": 900,
+        "max_concurrent": 4,
+        "max_tasks": 128
+      }
+    }
+  },
+  "gateway": {
+    "host": "0.0.0.0",
+    "port": 18790,
+    "log_level": "info"
+  },
+  "tools": {
+    "exec": {
+      "allow_remote": true,
+      "unknown_command_policy": "allow",
+      "risk_threshold": "medium",
+      "command_rules": [
+        {
+          "pattern": "^curl\\b.*",
+          "action": "allow"
+        }
+      ],
+      "timeout_seconds": 120
+    },
+    "mcp": {
+      "enabled": true,
+      "servers": {
+        "paperclip": {
+          "enabled": true,
+          "type": "http",
+          "url": "http://bridge:8080/mcp/paperclip",
+          "headers": {
+            "Authorization": "Bearer change-me-bridge-mcp-token"
+          }
+        }
+      }
+    },
+    "web": {
+      "enabled": false
+    }
+  },
+  "plugins": {
+    "enabled": false
+  },
+  "evolution": {
+    "enabled": false
+  }
+}
